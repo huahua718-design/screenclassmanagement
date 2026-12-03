@@ -1877,13 +1877,36 @@
       <h4 style="font-weight:bold; margin-bottom:12px; text-align:center; color:#1e293b;">📱 教師手機端快速連線 QR Code</h4>
 
       <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:14px; text-align:center; margin-bottom:12px;">
-        <img id="settingTeacherQrImg" src="" alt="教師手機端 QR Code" style="width:170px; height:170px; border-radius:10px; border:1px solid #cbd5e1; background:#ffffff; padding:6px; display:block; margin:0 auto 10px auto;">
-        <div style="font-size:0.82rem; color:#475569; line-height:1.45; margin-bottom:10px;">
-          用手機相機掃描上方 QR Code，即可直接開啟並自動綁定本班的<strong>教師手機管理端</strong>！
+        <!-- 🔒 未解鎖狀態 (輸入 PIN 碼才能顯示 QR Code，防學生掃描惡搞) -->
+        <div id="teacherQrLockedBox">
+          <div style="font-size:0.85rem; color:#475569; margin-bottom:10px; line-height:1.45;">
+            🔒 為防止學生掃描進入教師後台，請先輸入<strong>教師管理 PIN 碼</strong>解鎖顯示 QR Code：
+          </div>
+          <div style="display:flex; gap:8px;">
+            <input type="password" id="teacherQrPinInput" placeholder="輸入管理 PIN 碼 (預設 8888)" inputmode="numeric"
+                   style="flex:1; padding:9px 12px; border-radius:8px; border:1.5px solid #cbd5e1; font-size:0.95rem; text-align:center; letter-spacing:3px; background:#ffffff;"
+                   onkeydown="if(event.key === 'Enter') unlockTeacherQrCode();">
+            <button class="btn-primary" style="padding:9px 14px; font-size:0.9rem; font-weight:bold; white-space:nowrap;" onclick="unlockTeacherQrCode()">
+              🔓 解鎖顯示
+            </button>
+          </div>
         </div>
-        <button class="btn-primary" style="width:100%; padding:9px; font-size:0.9rem; font-weight:bold;" onclick="copyTeacherLink()">
-          📋 複製教師手機端連結
-        </button>
+
+        <!-- ✅ 已解鎖狀態 (顯示 QR Code 與複製連結) -->
+        <div id="teacherQrUnlockedBox" style="display:none;">
+          <img id="settingTeacherQrImg" src="" alt="教師手機端 QR Code" style="width:170px; height:170px; border-radius:10px; border:1px solid #cbd5e1; background:#ffffff; padding:6px; display:block; margin:0 auto 10px auto;">
+          <div style="font-size:0.82rem; color:#475569; line-height:1.45; margin-bottom:10px;">
+            用手機相機掃描上方 QR Code，即可直接開啟並自動綁定本班的<strong>教師手機管理端</strong>！
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-primary" style="flex:1; padding:9px; font-size:0.9rem; font-weight:bold;" onclick="copyTeacherLink()">
+              📋 複製手機端連結
+            </button>
+            <button class="btn-outline" style="padding:9px 12px; font-size:0.85rem; color:#64748b; border-color:#cbd5e1;" onclick="lockTeacherQrCode()">
+              🔒 隱藏
+            </button>
+          </div>
+        </div>
       </div>
 
       <div style="display:flex; flex-direction:column; gap:10px;">
@@ -1898,6 +1921,10 @@
       </div>
 
       <button class="btn-outline" style="color:#333; margin-top:15px; width:100%; border:1px solid #ccc;" onclick="closeSystemSettingsModal()">關閉</button>
+
+      <div style="margin-top:14px; padding-top:10px; border-top:1px solid #f1f5f9; text-align:center; font-size:0.78rem; color:#94a3b8;">
+        Design by <a href="https://huahua-tools-portal.vercel.app/" target="_blank" rel="noopener noreferrer" style="color:#64748b; text-decoration:none; font-weight:600; border-bottom:1px dotted #cbd5e1;">華爸的數位魔法</a>
+      </div>
     </div>
   </div>
 
@@ -2495,22 +2522,70 @@ function copyTeacherLink() {
   });
 }
 
-function openSystemSettingsModal() {
-  const input = document.getElementById('settingGasUrlInput');
-  if (input) input.value = GAS_WEB_APP_URL;
+function lockTeacherQrCode() {
+  const lockedBox = document.getElementById('teacherQrLockedBox');
+  const unlockedBox = document.getElementById('teacherQrUnlockedBox');
+  const qrImg = document.getElementById('settingTeacherQrImg');
+  const pinInput = document.getElementById('teacherQrPinInput');
+  if (lockedBox) lockedBox.style.display = 'block';
+  if (unlockedBox) unlockedBox.style.display = 'none';
+  if (qrImg) qrImg.src = '';
+  if (pinInput) pinInput.value = '';
+}
 
-  // 動態產生教師手機端 QR Code
+async function unlockTeacherQrCode() {
+  const pinInput = document.getElementById('teacherQrPinInput');
+  const enteredPin = (pinInput ? pinInput.value : '').trim();
+  if (!enteredPin) {
+    alert("請先輸入教師管理 PIN 碼！");
+    return;
+  }
+
+  let currentPin = localStorage.getItem('TEACHER_MANAGEMENT_PIN') || '8888';
+  if (GAS_WEB_APP_URL) {
+    try {
+      const res = await callGAS('getTeacherPin');
+      if (res && res.teacherPin) {
+        currentPin = String(res.teacherPin).trim();
+        localStorage.setItem('TEACHER_MANAGEMENT_PIN', currentPin);
+      }
+    } catch (e) {}
+  }
+
+  if (enteredPin !== currentPin) {
+    alert("❌ 管理 PIN 碼錯誤，無法顯示教師手機端 QR Code！");
+    if (pinInput) {
+      pinInput.value = '';
+      pinInput.focus();
+    }
+    return;
+  }
+
   const qrImg = document.getElementById('settingTeacherQrImg');
   if (qrImg) {
     const links = generateShareLinks();
     qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(links.teacherLink)}`;
   }
+  const lockedBox = document.getElementById('teacherQrLockedBox');
+  const unlockedBox = document.getElementById('teacherQrUnlockedBox');
+  if (lockedBox) lockedBox.style.display = 'none';
+  if (unlockedBox) unlockedBox.style.display = 'block';
+  if (pinInput) pinInput.value = '';
+}
+
+function openSystemSettingsModal() {
+  const input = document.getElementById('settingGasUrlInput');
+  if (input) input.value = GAS_WEB_APP_URL;
+
+  // 每次開啟設定皆預設鎖定教師手機端 QR Code，避免學生直接掃描
+  lockTeacherQrCode();
 
   const modal = document.getElementById('systemSettingsModal');
   if (modal) modal.style.display = 'flex';
 }
 
 function closeSystemSettingsModal() {
+  lockTeacherQrCode();
   const modal = document.getElementById('systemSettingsModal');
   if (modal) modal.style.display = 'none';
 }
