@@ -156,7 +156,7 @@
     .student-btn { background: #ef4444; color: white; padding: 8px 16px; border-radius: 20px; font-weight: bold; cursor: pointer; font-size: 1rem; }
 
     .modal-backdrop { display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:300; justify-content:center; align-items:center; }
-    .modal-box { background:white; padding:25px; border-radius:12px; width:90%; max-width:450px; }
+    .modal-box { background:white; padding:25px; border-radius:12px; width:90%; max-width:450px; max-height:90vh; overflow-y:auto; }
 
     #loadingSpinner { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 400; justify-content: center; align-items: center; color: white; font-size: 1.5rem; flex-direction: column; gap: 15px; }
     .spinner { border: 5px solid #f3f3f3; border-top: 5px solid #3b82f6; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
@@ -1874,15 +1874,21 @@
 
       <hr style="margin:15px 0; border:none; border-top:1px solid #e2e8f0;">
 
-      <h4 style="font-weight:bold; margin-bottom:15px; text-align:center; color:#1e293b;">📲 跨裝置零輸入同步助手</h4>
+      <h4 style="font-weight:bold; margin-bottom:12px; text-align:center; color:#1e293b;">📱 教師手機端快速連線 QR Code</h4>
+
+      <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:14px; text-align:center; margin-bottom:12px;">
+        <img id="settingTeacherQrImg" src="" alt="教師手機端 QR Code" style="width:170px; height:170px; border-radius:10px; border:1px solid #cbd5e1; background:#ffffff; padding:6px; display:block; margin:0 auto 10px auto;">
+        <div style="font-size:0.82rem; color:#475569; line-height:1.45; margin-bottom:10px;">
+          用手機相機掃描上方 QR Code，即可直接開啟並自動綁定本班的<strong>教師手機管理端</strong>！
+        </div>
+        <button class="btn-primary" style="width:100%; padding:9px; font-size:0.9rem; font-weight:bold;" onclick="copyTeacherLink()">
+          📋 複製教師手機端連結
+        </button>
+      </div>
 
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <button class="btn-success" style="padding:12px; font-size:1rem;" onclick="pushToBigScreen()">
-          🚀 1. 推送同步連結至其他裝置 (Screen Pusher)
-        </button>
-        
         <button class="btn-purple" style="padding:12px; font-size:1rem;" onclick="copyParentLink()">
-          📋 2. 複製家長專用連結 (發至 LINE 群組)
+          📋 複製家長專用連結 (發至 LINE 群組)
         </button>
 
         <a href="https://github.com/huahua718-design/screenclassmanagement" target="_blank" rel="noopener noreferrer"
@@ -2476,9 +2482,30 @@ function resetDefaultGasUrl() {
   location.reload();
 }
 
+function copyTeacherLink() {
+  if (!GAS_WEB_APP_URL) {
+    alert("請先輸入並儲存您的 GAS 網址！");
+    return;
+  }
+  const links = generateShareLinks();
+  navigator.clipboard.writeText(links.teacherLink).then(() => {
+    alert(`已複製【教師手機端連結】！\n${links.teacherLink}`);
+  }).catch(() => {
+    prompt("請複製以下教師手機端連結：", links.teacherLink);
+  });
+}
+
 function openSystemSettingsModal() {
   const input = document.getElementById('settingGasUrlInput');
   if (input) input.value = GAS_WEB_APP_URL;
+
+  // 動態產生教師手機端 QR Code
+  const qrImg = document.getElementById('settingTeacherQrImg');
+  if (qrImg) {
+    const links = generateShareLinks();
+    qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(links.teacherLink)}`;
+  }
+
   const modal = document.getElementById('systemSettingsModal');
   if (modal) modal.style.display = 'flex';
 }
@@ -3923,6 +3950,32 @@ function updateLotteryCounts() {
   }
 }
 
+// 🎨 讀取與座位表同步的學生頭像設定 (支援真實照片與 DiceBear 風格同步)
+function getAvatarStyleConfig() {
+  try {
+    const raw = localStorage.getItem(getStorageKey('AVATAR_STYLE_CONFIG'));
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { style: 'adventurer', overrideAll: false };
+}
+
+function getStudentAvatarInfo(student) {
+  const cfg = getAvatarStyleConfig();
+  const hasRealPhoto = !!(student && student.photoUrl);
+
+  if (hasRealPhoto && !cfg.overrideAll) {
+    return { type: 'real', url: student.photoUrl };
+  }
+
+  if (cfg.style && cfg.style !== 'none') {
+    const rawId = String(student ? (student.id || student.name || '0') : '0').replace(/^0+/, '') || '0';
+    const seed = `student_${rawId}`;
+    return { type: 'dicebear', url: `https://api.dicebear.com/7.x/${cfg.style}/svg?seed=${encodeURIComponent(seed)}` };
+  }
+
+  return hasRealPhoto ? { type: 'real', url: student.photoUrl } : null;
+}
+
 function renderSlotCard(student) {
   const badgeEl = document.getElementById('slotSeatBadge');
   const nameEl = document.getElementById('slotName');
@@ -3936,8 +3989,10 @@ function renderSlotCard(student) {
   nameEl.innerText = student.name;
   if (posEl) posEl.innerText = student.seatPos || '課堂座位';
 
-  if (student.photoUrl) {
-    imgEl.src = student.photoUrl;
+  const avatarInfo = getStudentAvatarInfo(student);
+  if (avatarInfo && avatarInfo.url) {
+    imgEl.src = avatarInfo.url;
+    imgEl.style.background = avatarInfo.type === 'dicebear' ? '#f5f3ff' : '';
     imgEl.style.display = 'block';
     phEl.style.display = 'none';
   } else {
@@ -4075,8 +4130,10 @@ function showWinnerOverlay(winner) {
   if (nameEl) nameEl.innerText = winner.name;
   if (posEl) posEl.innerText = winner.seatPos || '課堂座位';
 
-  if (winner.photoUrl) {
-    imgEl.src = winner.photoUrl;
+  const avatarInfo = getStudentAvatarInfo(winner);
+  if (avatarInfo && avatarInfo.url) {
+    imgEl.src = avatarInfo.url;
+    imgEl.style.background = avatarInfo.type === 'dicebear' ? '#f5f3ff' : '';
     imgEl.style.display = 'block';
     phEl.style.display = 'none';
   } else {

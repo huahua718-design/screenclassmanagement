@@ -294,9 +294,10 @@
   <!-- 幸運中籤彈窗 -->
   <div id="winnerModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center hidden z-50 no-print">
     <div class="bg-white rounded-3xl p-8 max-w-md w-full text-center shadow-2xl border-4 border-amber-400 animate-bounce-short">
-      <h3 class="text-xl font-bold text-slate-500 tracking-wider mb-2">🎉 幸運中籤者 🎉</h3>
+      <h3 class="text-xl font-bold text-slate-500 tracking-wider mb-3">🎉 幸運中籤者 🎉</h3>
+      <div id="winnerAvatarBox" class="flex justify-center mb-3"></div>
       <div id="winnerId" class="text-4xl font-black text-amber-600">座號 00</div>
-      <div id="winnerName" class="text-5xl font-black text-slate-800 my-4">學生姓名</div>
+      <div id="winnerName" class="text-5xl font-black text-slate-800 my-3">學生姓名</div>
       <div id="winnerCoords" class="text-base font-bold text-slate-500 mt-4 bg-slate-100 py-2 rounded-xl">第 0 排 - 第 0 個座位</div>
       <button onclick="closeWinnerModal()" class="mt-6 w-full bg-amber-500 hover:bg-amber-600 text-white font-black text-lg py-3 rounded-2xl shadow transition">
         確定
@@ -793,7 +794,8 @@
 
       // 2. 若風格非 'none'，依座號 (id) 產生固定種子，確保每位學生造型穩定唯一
       if (cfg.style && cfg.style !== 'none') {
-        const seed = `student_${student ? (student.id || student.name || '0') : '0'}`;
+        const rawId = String(student ? (student.id || student.name || '0') : '0').replace(/^0+/, '') || '0';
+        const seed = `student_${rawId}`;
         const url = `https://api.dicebear.com/7.x/${cfg.style}/svg?seed=${encodeURIComponent(seed)}`;
         return { type: 'dicebear', url: url };
       }
@@ -1541,6 +1543,23 @@
     }
 
     function showWinnerModal(student, r, c) {
+      const avatarBox = document.getElementById('winnerAvatarBox');
+      if (avatarBox) {
+        const avatarInfo = getStudentAvatarInfo(student);
+        if (avatarInfo && avatarInfo.url) {
+          avatarBox.innerHTML = `
+            <img src="${avatarInfo.url}" alt="${student.name}"
+                 class="w-28 h-28 rounded-full object-cover border-4 ${avatarInfo.type === 'real' ? 'border-amber-400' : 'border-purple-400 bg-purple-50'} shadow-lg"
+                 onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-28 h-28 rounded-full bg-amber-100 border-4 border-amber-400 flex items-center justify-center text-4xl font-black text-amber-600\\'>${student.name ? student.name.charAt(0) : '👤'}</div>';">
+          `;
+        } else {
+          avatarBox.innerHTML = `
+            <div class="w-28 h-28 rounded-full bg-amber-100 border-4 border-amber-400 flex items-center justify-center text-4xl font-black text-amber-600 shadow">
+              ${student.name ? student.name.charAt(0) : '👤'}
+            </div>
+          `;
+        }
+      }
       document.getElementById('winnerId').innerText = `座號 ${student.id}`;
       document.getElementById('winnerName').innerText = student.name;
       document.getElementById('winnerCoords').innerText = `位置：第 ${r + 1} 排 - 第 ${c + 1} 個座位`;
