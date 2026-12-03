@@ -1349,6 +1349,28 @@
       <h2 style="font-size: 1.8rem;">📋 全班缺繳銷案看板 (點擊座號銷案)</h2>
       <button class="btn-danger" onclick="closeMissingDashboard()">✖ 關閉</button>
     </div>
+
+    <!-- ✍️ 大屏快速文字登記缺交區 (與手機端一致，支援選擇近期提醒與小數點分隔座號) -->
+    <div style="background: var(--theme-card-bg, #ffffff); border: 1.5px solid var(--theme-card-border, #cbd5e1); border-radius: 14px; padding: 14px 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
+      <div style="font-weight: 800; font-size: 1.05rem; color: var(--theme-card-text, #1e293b); margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+        <span>✍️ 快速新增缺交名單</span>
+        <span style="font-size: 0.82rem; font-weight: normal; color: #64748b;">（選擇近期提醒事項，輸入座號以小數點 <code>.</code> 分隔，如：<code>2.12.30</code>）</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch;">
+        <select id="dashboardItemSelect" style="flex: 2; min-width: 220px; padding: 10px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 1rem; background: #ffffff; color: #1e293b;">
+          <option value="">載入最近項目中...</option>
+        </select>
+        <input type="text" id="dashboardItemCustom" placeholder="或自行輸入項目（若選單沒有）"
+               style="flex: 1.5; min-width: 180px; padding: 10px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 1rem; background: #ffffff; color: #1e293b;">
+        <input type="text" id="dashboardSeatInput" placeholder="輸入座號，如: 2.12.30" inputmode="decimal"
+               style="flex: 1.5; min-width: 180px; padding: 10px 12px; border-radius: 8px; border: 1.5px solid #0284c7; font-size: 1.05rem; font-weight: bold; background: #f0f9ff; color: #0f172a;"
+               onkeydown="if(event.key === 'Enter') submitDashboardMissingText();">
+        <button class="btn-success" style="padding: 10px 22px; font-size: 1.05rem; font-weight: bold; border-radius: 8px; white-space: nowrap;" onclick="submitDashboardMissingText()">
+          🚀 登記缺交
+        </button>
+      </div>
+    </div>
+
     <div class="card-list" id="missingDashboardList"></div>
   </div>
 
@@ -1862,6 +1884,11 @@
         <button class="btn-purple" style="padding:12px; font-size:1rem;" onclick="copyParentLink()">
           📋 2. 複製家長專用連結 (發至 LINE 群組)
         </button>
+
+        <a href="https://github.com/huahua718-design/screenclassmanagement" target="_blank" rel="noopener noreferrer"
+           style="display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; font-size:0.95rem; font-weight:bold; border-radius:8px; background:#0f172a; color:#ffffff; text-decoration:none; border:1px solid #334155;">
+          <span>📖</span><span>系統使用說明與教學手冊 (GitHub)</span>
+        </a>
       </div>
 
       <button class="btn-outline" style="color:#333; margin-top:15px; width:100%; border:1px solid #ccc;" onclick="closeSystemSettingsModal()">關閉</button>
@@ -2139,8 +2166,16 @@
     // =========================================================================
     // 🔑 中央名錄電話簿 API (班級 6 碼代碼 ➔ GAS 網址互轉)
     // =========================================================================
+    function isCentralDirectoryConfigured() {
+      return CENTRAL_DIRECTORY_GAS_URL && !CENTRAL_DIRECTORY_GAS_URL.includes('AKfycbz_CENTRAL_DIRECTORY_GAS_URL');
+    }
+
     async function lookupClassCode(code) {
       if (!code) return null;
+      if (!isCentralDirectoryConfigured()) {
+        console.warn("尚未設定中央名錄 GAS 網址 (CENTRAL_DIRECTORY_GAS_URL)");
+        return null;
+      }
       const cleanCode = code.trim().toUpperCase();
       try {
         const url = `${CENTRAL_DIRECTORY_GAS_URL}?action=lookup&code=${encodeURIComponent(cleanCode)}`;
@@ -2158,6 +2193,9 @@
 
     async function registerClassGasUrl(gasUrl) {
       if (!gasUrl) throw new Error("請提供有效的 GAS 網址");
+      if (!isCentralDirectoryConfigured()) {
+        throw new Error("系統尚未設定「中央名錄 GAS 網址」！請管理者先部署 Code_CentralDirectory.gs（存取權限選「所有人」），並將取得的 /exec 網址填入 index.html 與 Seating.html 的 CENTRAL_DIRECTORY_GAS_URL。");
+      }
       try {
         const res = await fetch(CENTRAL_DIRECTORY_GAS_URL, {
           method: 'POST',
@@ -2167,7 +2205,7 @@
         const data = await res.json();
         return data;
       } catch (err) {
-        throw new Error("向中央名錄註冊通訊失敗：" + err.message);
+        throw new Error("向中央名錄註冊通訊失敗：" + err.message + "（請確認中央名錄 GAS 網址正確且部署權限已設為「所有人」）");
       }
     }
 
@@ -2199,12 +2237,16 @@
 
       if (tab === 'connect') {
         btnConnect.className = 'btn-primary';
+        btnConnect.style.color = '#ffffff';
         btnReg.className = 'btn-outline';
+        btnReg.style.color = '#475569';
         contentConnect.style.display = 'block';
         contentReg.style.display = 'none';
       } else {
         btnReg.className = 'btn-primary';
+        btnReg.style.color = '#ffffff';
         btnConnect.className = 'btn-outline';
+        btnConnect.style.color = '#475569';
         contentConnect.style.display = 'none';
         contentReg.style.display = 'block';
       }
@@ -2889,10 +2931,72 @@ async function openReminders() {
     async function openMissingDashboard() {
       document.getElementById('missingDashboardOverlay').classList.add('active');
       showLoading("載入缺繳看板...");
+      const selectEl = document.getElementById('dashboardItemSelect');
+      if (selectEl) selectEl.innerHTML = '<option value="">載入最近項目中...</option>';
       try {
-        const grouped = await callGAS('getUnsettledMissingItems');
+        const [grouped, recentItems] = await Promise.all([
+          callGAS('getUnsettledMissingItems'),
+          callGAS('getRecentAssignments', { todayStr: todayStr }).catch(() => [])
+        ]);
+        if (selectEl) {
+          const items = Array.isArray(recentItems) ? recentItems : [];
+          selectEl.innerHTML = items.length === 0
+            ? '<option value="">無最近提醒/作業項目</option>'
+            : items.map(it => `<option value="${it}">${it}</option>`).join('');
+        }
         renderMissingDashboard(grouped);
       } catch (err) { onError(err); }
+    }
+
+    async function submitDashboardMissingText() {
+      const selectEl = document.getElementById('dashboardItemSelect');
+      const customEl = document.getElementById('dashboardItemCustom');
+      const seatEl = document.getElementById('dashboardSeatInput');
+
+      const selectVal = selectEl ? selectEl.value : '';
+      const customVal = customEl ? customEl.value.trim() : '';
+      const targetItem = customVal !== '' ? customVal : selectVal;
+      const rawInput = seatEl ? seatEl.value.trim() : '';
+
+      if (!targetItem || targetItem === '無最近提醒/作業項目' || targetItem === '載入最近項目中...') {
+        alert('請先選擇或輸入作業/提醒項目！');
+        return;
+      }
+      if (!rawInput) {
+        alert('請輸入未交座號（以小數點 . 分隔，例如：2.12.30）！');
+        return;
+      }
+
+      const studentNos = rawInput
+        .split(/[.,\s，。]+/)
+        .map(s => s.trim().replace(/\D/g, ''))
+        .filter(s => s.length > 0);
+
+      if (studentNos.length === 0) {
+        alert('請輸入有效的數字座號（例如: 2.12.30）');
+        return;
+      }
+
+      showLoading('正在登記缺交名單...');
+      try {
+        const res = await callGAS('submitMissingText', {
+          targetItem: targetItem,
+          studentNos: studentNos,
+          todayStr: todayStr
+        });
+        if (res && res.success) {
+          if (seatEl) seatEl.value = '';
+          if (customEl) customEl.value = '';
+          showSyncToast(`✅ 登記成功！已新增 ${res.count} 位缺交記錄`);
+          const grouped = await callGAS('getUnsettledMissingItems');
+          renderMissingDashboard(grouped);
+        } else {
+          hideLoading();
+          alert('登記失敗：' + (res && res.error ? res.error : '未知錯誤'));
+        }
+      } catch (err) {
+        onError(err);
+      }
     }
     
     function closeMissingDashboard() { document.getElementById('missingDashboardOverlay').classList.remove('active'); }

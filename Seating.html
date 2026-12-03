@@ -699,6 +699,10 @@
 
     async function lookupClassCode(code) {
       if (!code) return null;
+      if (!CENTRAL_DIRECTORY_GAS_URL || CENTRAL_DIRECTORY_GAS_URL.includes('AKfycbz_CENTRAL_DIRECTORY_GAS_URL')) {
+        console.warn("尚未設定中央名錄 GAS 網址 (CENTRAL_DIRECTORY_GAS_URL)");
+        return null;
+      }
       const cleanCode = code.trim().toUpperCase();
       try {
         const url = `${CENTRAL_DIRECTORY_GAS_URL}?action=lookup&code=${encodeURIComponent(cleanCode)}`;

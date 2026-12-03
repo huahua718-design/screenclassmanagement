@@ -3,7 +3,7 @@
 > 專為中小學智慧黑板、觸控大螢幕、平板與手機量身打造的**新一代全方位智慧教室助手**。  
 > 整合 **Google 試算表（私有資料庫）+ Gemini Vision AI（視覺辨識）+ 6 碼代碼直連電話簿 + 跨螢投屏 + 角色頭像引擎**，讓班務管理、座位編排與親師溝通達到前所未有的極致流暢！
 
-[![Vercel Deployment](https://img.shields.io/badge/Vercel-Deployed-success?logo=vercel)](https://screenclassmanagement.vercel.app)
+[![Vercel Deployment](https://img.shields.io/badge/Vercel-Deployed-success?logo=vercel)](https://screenclass.vercel.app)
 [![Google Apps Script](https://img.shields.io/badge/Google%20Apps%20Script-Backend-blue?logo=google)](https://developers.google.com/apps-script)
 [![Gemini Vision AI](https://img.shields.io/badge/Gemini%20Vision-Flash%202.5-orange?logo=google-gemini)](https://deepmind.google/technologies/gemini/)
 [![DiceBear Avatars](https://img.shields.io/badge/DiceBear-Vector%20Avatars-purple)](https://www.dicebear.com)
@@ -29,10 +29,10 @@
 
 | 介面視圖 | 專屬入口網址 (Click to Open) | 核心特色與使用場景 |
 | :--- | :--- | :--- |
-| 🖥️ **教室大屏主控端** | [👉 進入大屏班務系統](https://screenclassmanagement.vercel.app/?role=screen) | 專為智慧黑板/觸控大屏設計：黑板自由板書畫布、今日課業看板、缺交膠囊銷案、課堂抽籤拉霸機、計時器、碼表。 |
-| 🪑 **動態排座與拍照系統** | [👉 進入座位表系統](https://screenclassmanagement.vercel.app/Seating.html) | 動態網格拖曳排座、走道規劃、A4 單頁列印、AI 白紙快拍歸位、DiceBear 向量角色頭像中心。 |
-| 📱 **教師行動管理端** | [👉 進入教師手機後台](https://screenclassmanagement.vercel.app/?role=teacher) | 老師隨堂巡視專用：語音辨識新增作業、拍照辨識板書、一鍵複製家長專用短連結、推送大屏設定。 |
-| 👨‍👩‍👧 **家長手機查詢端** | [👉 進入家長查詢系統](https://screenclassmanagement.vercel.app/?role=parent) | 學生座號 + 密碼簡易登入：即時檢視每日聯絡簿記事、確認個人是否有缺交作業未銷案。 |
+| 🖥️ **教室大屏主控端** | [👉 進入大屏班務系統](https://screenclass.vercel.app/?role=screen) | 專為智慧黑板/觸控大屏設計：黑板自由板書畫布、今日課業看板、缺交膠囊銷案、課堂抽籤拉霸機、計時器、碼表。 |
+| 🪑 **動態排座與拍照系統** | [👉 進入座位表系統](https://screenclass.vercel.app/Seating.html) | 動態網格拖曳排座、走道規劃、A4 單頁列印、AI 白紙快拍歸位、DiceBear 向量角色頭像中心。 |
+| 📱 **教師行動管理端** | [👉 進入教師手機後台](https://screenclass.vercel.app/?role=teacher) | 老師隨堂巡視專用：語音辨識新增作業、拍照辨識板書、一鍵複製家長專用短連結、推送大屏設定。 |
+| 👨‍👩‍👧 **家長手機查詢端** | [👉 進入家長查詢系統](https://screenclass.vercel.app/?role=parent) | 學生座號 + 密碼簡易登入：即時檢視每日聯絡簿記事、確認個人是否有缺交作業未銷案。 |
 
 > 💡 **溫馨提醒**：網頁已全數響應式（RWD）優化，支援直式手機、橫向平板、觸控黑板與桌上型電腦。
 
@@ -53,13 +53,13 @@ flowchart LR
 4. 類型選 **「網頁應用程式」**，執行身分選 **「我」**，存取權限選 **「所有人 (Anyone)」**，按下部署並複製結尾為 `/exec` 的專屬網址。
 
 ### 第二步：在個人手機或電腦註冊領取「6 碼代碼」
-1. 開啟 [系統首頁](https://screenclassmanagement.vercel.app/?role=screen) 或手機端。
+1. 開啟 [系統首頁](https://screenclass.vercel.app/?role=screen) 或手機端。
 2. 點擊頂部功能列的 **「🔑 班級 6 碼代碼」** 按鈕，切換至 **「🚀 2. 註冊新班級」**。
 3. 貼上剛才複製的 `/exec` 網址，按下送出。
 4. 系統立刻核發您的專屬班級代碼（例如：`K8M3P9`）！
 
 ### 第三步：教室大屏輸入 6 碼，立刻開工！
-1. 在教室大屏開啟 [大屏網址](https://screenclassmanagement.vercel.app/?role=screen)（建議加入書籤）。
+1. 在教室大屏開啟 [大屏網址](https://screenclass.vercel.app/?role=screen)（建議加入書籤）。
 2. 點擊「🔑 班級 6 碼代碼」，在大字體鍵盤輸入 6 碼（如 `K8M3P9`），按下連線。
 3. 大屏自動綁定至您的試算表，**Demo 試用按鍵自動消失，正式版啟用完成！**
 
@@ -69,7 +69,7 @@ flowchart LR
 
 ### 1. 🔑 6 碼極簡代碼連線（查詢一次，終身直連）
 - **電話簿架構**：全系統由極速中央名錄驅動，中央名錄**完全不經手任何班級名冊與學生個資**，只負責「6 碼代碼 ➔ 教師試算表」快速映射。
-- **家長極簡短網址**：點擊複製家長連結，產生如 `https://your-app.vercel.app/?role=parent&code=K8M3P9`。家長在 LINE 群點開即自動綁定，完全不用手動輸入代碼！
+- **家長極簡短網址**：點擊複製家長連結，產生如 `https://screenclass.vercel.app/?role=parent&code=K8M3P9`。家長在 LINE 群點開即自動綁定，完全不用手動輸入代碼！
 
 ### 2. 📸 白紙拍照 AI 座位配對（開學排座黑科技）
 - **操作方式**：學生胸前舉白紙寫座號與姓名，老師拿手機連續快拍。
