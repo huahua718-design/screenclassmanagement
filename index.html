@@ -1029,10 +1029,12 @@
     <div class="header-title" id="pageTitle">智慧教室管理系統</div>
     <div class="date-display" id="todayDateStr">載入中...</div>
     <div class="header-action-group" id="headerBtns">
-      <!-- 🔑 班級代碼連線與狀態按鈕 (點擊可輸入 6 碼或註冊新班級) -->
-      <button id="btnClassCodeBadge" class="master-btn" style="background:#0284c7; border:1px solid #0369a1; color:#ffffff; font-weight:bold; padding:8px 16px; border-radius:12px; cursor:pointer;" onclick="openClassCodeModal()" title="輸入 6 碼代碼連線或註冊新班級">
+      <!-- 🔑 班級代碼連線與狀態按鈕 (僅在 Demo 模式顯示於頂部，正式版移至系統設定內) -->
+      <button id="btnClassCodeBadge" class="master-btn demo-only" style="background:#0284c7; border:1px solid #0369a1; color:#ffffff; font-weight:bold; padding:8px 16px; border-radius:12px; cursor:pointer;" onclick="openClassCodeModal()" title="輸入 6 碼代碼連線或註冊新班級">
         <span>🔑</span><span id="headerClassCodeText">班級代碼連線</span>
       </button>
+      <!-- ⏳ 重要日程倒數徽章 (設定日期後自動顯示，未設定或已過期則不顯示) -->
+      <div id="headerEventCountdown" style="display:none; align-items:center; gap:6px; background:linear-gradient(135deg, #d97706, #ea580c); border:1px solid rgba(255,255,255,0.35); color:#ffffff; font-weight:800; font-size:0.98rem; padding:8px 14px; border-radius:12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,0.18);" onclick="openSystemSettingsModal()" title="點擊開啟設定修改倒數日期"></div>
       <!-- 🌟 一鍵建立專屬試算表按鈕 (僅在 Demo 試用模式顯示，正式版自動隱藏) -->
       <button id="btnCopyTemplate" class="master-btn demo-only" style="background:#f59e0b; border:1px solid #d97706; color:#ffffff; font-weight:bold; display:none; padding:8px 16px; border-radius:12px; cursor:pointer;" onclick="openCopyTemplateModal()">
         <span>📋</span><span>一鍵建立專屬試算表</span>
@@ -1861,6 +1863,22 @@
         <div id="currentThemeDisplay" style="font-size:0.85rem; color:#64748b; margin-top:4px;">目前主題：標準學術清晰</div>
       </div>
 
+      <!-- ⏳ 重要日程倒數設定 -->
+      <div style="margin-bottom:15px; background:#fffbeb; padding:12px; border-radius:10px; border:1px solid #fcd34d;">
+        <div style="font-weight:bold; font-size:0.95rem; color:#92400e; margin-bottom:8px;">⏳ 大屏頂部倒數日設定</div>
+        <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+          <input type="text" id="settingCountdownTitle" maxlength="12" placeholder="事件名稱 (選填，如：段考)" style="flex:1; min-width:130px; padding:8px 10px; border-radius:6px; border:1px solid #fcd34d; font-size:0.88rem; background:#ffffff;">
+          <input type="date" id="settingCountdownDate" style="flex:1; min-width:140px; padding:8px 10px; border-radius:6px; border:1px solid #fcd34d; font-size:0.88rem; background:#ffffff;">
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-warning" style="flex:2; padding:7px; font-size:0.86rem; font-weight:bold;" onclick="saveEventCountdownSetting()">💾 儲存倒數</button>
+          <button class="btn-outline" style="flex:1; padding:7px; font-size:0.85rem; color:#92400e; border-color:#f59e0b;" onclick="clearEventCountdownSetting()">🗑️ 清除</button>
+        </div>
+        <div style="font-size:0.78rem; color:#b45309; margin-top:6px;">
+          💡 未設定日期或已過期時，大屏頂部將自動隱藏。
+        </div>
+      </div>
+
       <!-- 🔒 教師安全管理密碼說明（由 Google 試算表 Settings 分頁控制） -->
       <div style="margin-bottom:15px; background:var(--theme-card-bg, #f8fafc); padding:12px; border-radius:10px; border:1px solid var(--theme-card-border, #e2e8f0);">
         <div style="font-weight:bold; font-size:0.95rem; color:var(--theme-card-text, #1e293b); display:flex; align-items:center; gap:6px;">
@@ -2095,6 +2113,7 @@
       await initGasUrl();
       updateSystemModeUI(); // 🟢 優先處理 GAS 網址自動匯入與寫入
       updateClassCodeUI();  // 🟢 更新 6 碼班級代碼徽章與狀態
+      updateEventCountdownUI(); // 🟢 更新大屏頂部倒數日顯示
       pingGAS();
       initDates();
 
@@ -2573,9 +2592,86 @@ async function unlockTeacherQrCode() {
   if (pinInput) pinInput.value = '';
 }
 
+function getEventCountdownConfig() {
+  try {
+    const raw = localStorage.getItem(getStorageKey('EVENT_COUNTDOWN_CONFIG'));
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { title: '', date: '' };
+}
+
+function updateEventCountdownUI() {
+  const el = document.getElementById('headerEventCountdown');
+  if (!el) return;
+
+  const cfg = getEventCountdownConfig();
+  if (!cfg || !cfg.date) {
+    el.style.display = 'none';
+    el.innerText = '';
+    return;
+  }
+
+  const parts = String(cfg.date).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) {
+    el.style.display = 'none';
+    return;
+  }
+
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetMidnight = new Date(parts[0], parts[1] - 1, parts[2]);
+  const diffDays = Math.round((targetMidnight.getTime() - todayMidnight.getTime()) / 86400000);
+
+  if (diffDays < 0) {
+    el.style.display = 'none';
+    return;
+  }
+
+  const title = (cfg.title || '').trim();
+  if (diffDays === 0) {
+    el.innerText = title ? `🔥 ${title} 就是今天` : `🔥 就是今天`;
+  } else {
+    el.innerText = title ? `⏳ 距${title} ${diffDays} 天` : `⏳ 倒數 ${diffDays} 天`;
+  }
+  el.style.display = 'inline-flex';
+}
+
+function saveEventCountdownSetting() {
+  const titleEl = document.getElementById('settingCountdownTitle');
+  const dateEl = document.getElementById('settingCountdownDate');
+  const title = titleEl ? titleEl.value.trim() : '';
+  const date = dateEl ? dateEl.value.trim() : '';
+
+  if (!date) {
+    alert("請選擇目標日期，或點擊「清除」隱藏倒數！");
+    return;
+  }
+
+  localStorage.setItem(getStorageKey('EVENT_COUNTDOWN_CONFIG'), JSON.stringify({ title, date }));
+  updateEventCountdownUI();
+  showSyncToast("✅ 已更新大屏倒數日設定！");
+}
+
+function clearEventCountdownSetting() {
+  localStorage.removeItem(getStorageKey('EVENT_COUNTDOWN_CONFIG'));
+  const titleEl = document.getElementById('settingCountdownTitle');
+  const dateEl = document.getElementById('settingCountdownDate');
+  if (titleEl) titleEl.value = '';
+  if (dateEl) dateEl.value = '';
+  updateEventCountdownUI();
+  showSyncToast("🗑️ 已清除倒數日，頂部已隱藏。");
+}
+
 function openSystemSettingsModal() {
   const input = document.getElementById('settingGasUrlInput');
   if (input) input.value = GAS_WEB_APP_URL;
+
+  // 載入目前的倒數日設定
+  const cdCfg = getEventCountdownConfig();
+  const cdTitleEl = document.getElementById('settingCountdownTitle');
+  const cdDateEl = document.getElementById('settingCountdownDate');
+  if (cdTitleEl) cdTitleEl.value = cdCfg.title || '';
+  if (cdDateEl) cdDateEl.value = cdCfg.date || '';
 
   // 每次開啟設定皆預設鎖定教師手機端 QR Code，避免學生直接掃描
   lockTeacherQrCode();

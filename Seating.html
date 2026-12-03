@@ -155,8 +155,8 @@
         📷 照片：<span id="photoStatsText">0/0</span>
       </button>
 
-      <!-- 🔑 班級 6 碼代碼徽章 (可點擊設定) -->
-      <button onclick="openClassCodeModal()" id="classCodeBadgeBtn" class="bg-indigo-800/80 hover:bg-indigo-900 text-white px-2.5 py-1 rounded-full text-xs font-bold transition flex items-center gap-1 border border-indigo-400 cursor-pointer" title="點擊輸入 6 碼代碼連線">
+      <!-- 🔑 班級 6 碼代碼徽章 (僅在 Demo 模式顯示，正式版移至設定彈窗內) -->
+      <button onclick="openClassCodeModal()" id="classCodeBadgeBtn" class="bg-indigo-800/80 hover:bg-indigo-900 text-white px-2.5 py-1 rounded-full text-xs font-bold transition flex items-center gap-1 border border-indigo-400 cursor-pointer demo-only" title="點擊輸入 6 碼代碼連線">
         <span>🔑</span>
         <span id="classCodeBadgeText">代碼連線</span>
       </button>
@@ -487,6 +487,9 @@
             關閉
           </button>
         </div>
+        <button type="button" onclick="closeGasModal(); openClassCodeModal();" class="w-full bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold py-2 rounded-xl text-xs transition border border-sky-300 flex items-center justify-center gap-1.5 cursor-pointer">
+          🔑 透過 6 碼班級代碼連線／切換班級
+        </button>
         <button type="button" onclick="resetToDefaultGasUrl()" class="w-full bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold py-2 rounded-xl text-xs transition border border-amber-300 flex items-center justify-center gap-1.5 cursor-pointer">
           🔄 清除自訂網址與快取，恢復官方預設 Demo 試算表
         </button>
