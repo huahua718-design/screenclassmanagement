@@ -2047,6 +2047,15 @@
       if (!currentUrl.includes('mode=camera')) {
         currentUrl += '&mode=camera';
       }
+      // 📌 QR 連結補上班級代碼：手機是另一台裝置，localStorage 是空的，
+      // 若連結不帶代碼，手機端會 fallback 到 Demo 範本名單。
+      // 手機端 window.onload 已會讀 ?code= 向中央名錄換取正式 GAS 網址。
+      const classCode = (localStorage.getItem('CLASS_CODE') || '').trim().toUpperCase();
+      if (classCode && !currentUrl.includes('code=')) {
+        currentUrl += '&code=' + encodeURIComponent(classCode);
+      } else if (!classCode && !isDemoMode() && !currentUrl.includes('gasUrl=')) {
+        currentUrl += '&gasUrl=' + encodeURIComponent(getGasUrl());
+      }
 
       const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(currentUrl)}`;
       document.getElementById('qrImage').src = qrApiUrl;
