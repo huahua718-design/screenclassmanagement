@@ -157,6 +157,11 @@
 
     .modal-backdrop { display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:300; justify-content:center; align-items:center; }
     .modal-box { background:white; padding:25px; border-radius:12px; width:90%; max-width:450px; max-height:90vh; overflow-y:auto; }
+    #handwritingFallbackDialog { border:0; color:#1e293b; }
+    #handwritingFallbackDialog::backdrop { background:rgba(15,23,42,0.55); }
+    #handwritingFallbackDialog label { display:block; font-size:1.15rem; font-weight:700; margin-bottom:12px; }
+    #handwritingFallbackDialog input { box-sizing:border-box; width:100%; padding:10px; font-size:1rem; }
+    #handwritingFallbackDialog .dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
 
     #loadingSpinner { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 400; justify-content: center; align-items: center; color: white; font-size: 1.5rem; flex-direction: column; gap: 15px; }
     .spinner { border: 5px solid #f3f3f3; border-top: 5px solid #3b82f6; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
@@ -1947,6 +1952,17 @@
     </div>
   </div>
 
+  <dialog id="handwritingFallbackDialog" class="modal-box" aria-labelledby="handwritingFallbackLabel">
+    <form method="dialog">
+      <label id="handwritingFallbackLabel" for="handwritingFallbackInput">手寫辨識備援通行碼</label>
+      <input id="handwritingFallbackInput" type="password" autocomplete="off" maxlength="128" required autofocus>
+      <div class="dialog-actions">
+        <button type="button" class="btn-outline" style="color:#334155;" onclick="this.closest('dialog').close()">取消</button>
+        <button type="submit" class="btn-primary" value="confirm">繼續辨識</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbwMznkA2O1oyBBCi3tPTylTw-H8rUFowLB6-F0IgBsmQnOVMkPDZE1Ixgjd63XfhsTaKQ/exec";
     // 📖 中央名錄 GAS 網址 (開發者部署 Code_CentralDirectory.gs 後填入此處，專門負責 6 碼代碼發放與電話簿查詢)
@@ -2861,6 +2877,20 @@ function clearCanvas() {
 
 let handwritingFallbackAccessCode = '';
 
+function requestHandwritingFallbackAccess() {
+  const dialog = document.getElementById('handwritingFallbackDialog');
+  const input = document.getElementById('handwritingFallbackInput');
+  dialog.returnValue = '';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const code = dialog.returnValue === 'confirm' ? input.value.trim() : '';
+      input.value = '';
+      resolve(code);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
 async function registerHandwriting(base64Image) {
   const payload = {
     base64Image,
@@ -2870,7 +2900,7 @@ async function registerHandwriting(base64Image) {
   let result = await callGAS('processHandwritingImage', payload);
   if (result?.errorCode === 'FALLBACK_AUTH_REQUIRED') {
     handwritingFallbackAccessCode = '';
-    const code = prompt('請輸入班級的手寫辨識備援通行碼')?.trim();
+    const code = await requestHandwritingFallbackAccess();
     if (!code) throw new Error('尚未輸入手寫辨識備援通行碼。');
     result = await callGAS('processHandwritingImage', { ...payload, fallbackAccessCode: code });
     if (result?.errorCode !== 'FALLBACK_AUTH_REQUIRED') handwritingFallbackAccessCode = code;

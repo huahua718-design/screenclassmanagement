@@ -125,3 +125,36 @@ test('Apps Script uses its own key first and gates backup before writing the sam
   assert.deepEqual(rows.Missing_Items.slice(1).map(row => row[2]), ['03', '07']);
   assert.deepEqual(send(accessCode), {success: true, regularAdded: 0, missingAdded: 0, recognitionSource: 'vercel'});
 });
+
+test('screen retries through the page dialog and displays both saved counts', async () => {
+  const source = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
+  new vm.Script(script);
+  const input = {value: ''};
+  const calls = [];
+  let closeDialog;
+  const dialog = {
+    addEventListener(event, listener) { assert.equal(event, 'close'); closeDialog = listener; },
+    showModal() {
+      assert.equal(this.returnValue, '');
+      input.value = accessCode;
+      this.returnValue = 'confirm';
+      closeDialog();
+    }
+  };
+  const context = vm.createContext({
+    document: {getElementById: id => id === 'handwritingFallbackDialog' ? dialog : input},
+    formatDate: () => image.date,
+    async callGAS(action, payload) {
+      assert.equal(action, 'processHandwritingImage');
+      calls.push(payload.fallbackAccessCode);
+      if (!payload.fallbackAccessCode) return {success: false, errorCode: 'FALLBACK_AUTH_REQUIRED'};
+      return {success: true, regularAdded: 1, missingAdded: 2};
+    }
+  });
+  vm.runInContext(script.slice(script.indexOf("let handwritingFallbackAccessCode = '';"), script.indexOf('// 大屏送出手寫內容')), context);
+  const message = await context.registerHandwriting(image.imageBase64);
+  assert.deepEqual(calls, ['', accessCode]);
+  assert.equal(input.value, '');
+  assert.match(message, /提醒事項新增：1 筆\n缺交事項新增：2 筆/);
+});
