@@ -1677,10 +1677,11 @@
       </p>
 
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px; margin-bottom:15px;">
-        <div style="font-weight:bold; color:#1e293b; margin-bottom:8px; font-size:0.95rem;">🚀 轉為正式版只需三步驟：</div>
+        <div style="font-weight:bold; color:#1e293b; margin-bottom:8px; font-size:0.95rem;">🚀 轉為正式版的設定步驟</div>
         <ol style="margin-left:20px; font-size:0.85rem; color:#334155; line-height:1.7;">
           <li>點擊下方按鈕，在您自己的 Google 帳號<strong>「建立試算表副本」</strong>。</li>
-          <li>在該試算表點選<strong>「擴充功能 ➔ Apps Script」</strong>，貼上專案提供的 <code>Code.gs</code>。</li>
+          <li>在試算表點選<strong>「擴充功能 ➔ Apps Script」</strong>，貼上 <a href="https://github.com/huahua718-design/screenclassmanagement/blob/main/Code.gs" target="_blank" rel="noopener noreferrer">GitHub 上最新版的 Code.gs</a>。</li>
+          <li>在 Apps Script 的<strong>「專案設定 ➔ 指令碼屬性」</strong>新增 <code>SPREADSHEET_ID</code>，填入副本網址中 <code>/d/</code> 後的試算表 ID。手寫辨識需要在試算表的 <strong>Settings</strong> 分頁填寫 <code>GEMINI_API_KEY</code>。</li>
           <li>點擊右上角<strong>「部署 ➔ 新增部署作業 (網頁應用程式，誰可以存取：任何人)」</strong>，取得專屬 <code>/exec</code> 網址。</li>
         </ol>
       </div>
@@ -2858,36 +2859,46 @@ function clearCanvas() {
   ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
 }
 
-    // 大屏送出手寫內容
+async function registerHandwriting(base64Image) {
+  const result = await callGAS('processHandwritingImage', {
+    base64Image,
+    todayStr: formatDate(new Date())
+  });
+  if (result?.success === false) {
+    throw new Error(result.error || result.message || '後端未能儲存手寫內容。');
+  }
+  const { regularAdded, missingAdded } = result || {};
+  if (result?.success !== true || !Number.isInteger(regularAdded) || regularAdded < 0 ||
+      !Number.isInteger(missingAdded) || missingAdded < 0) {
+    throw new Error('班級後端未回傳登記筆數，請確認 Apps Script 的部署版本。');
+  }
+  const heading = regularAdded || missingAdded ? '辨識與登錄完成！' : '本次沒有新增紀錄。';
+  return `${heading}\n提醒事項新增：${regularAdded} 筆\n缺交事項新增：${missingAdded} 筆`;
+}
+
+// 大屏送出手寫內容
 async function submitHandwriting() {
   const base64Image = canvas.toDataURL('image/jpeg', 0.8);
 
   showLoading("Gemini Vision 正在分析手寫內容...");
 
   try {
-    const res = await callGAS('processHandwritingImage', {
-      base64Image: base64Image,
-      todayStr: todayStr
-    });
-
+    const message = await registerHandwriting(base64Image);
     hideLoading();
     localStorage.removeItem('unsentHandwriting');
-
-    let msg = "辨識與登錄完成！\n";
-    if (res.regularAdded !== undefined) msg += `一般提醒新增：${res.regularAdded} 筆\n`;
-    if (res.missingAdded !== undefined) msg += `缺交名單新增：${res.missingAdded} 筆`;
-    alert(msg);
+    alert(message);
 
     // ★ 已移除 clearCanvas()，手寫畫面將完整保留，方便學生分段登記與繼續書寫
 
   } catch (err) {
     hideLoading();
+    let backupMessage = '手寫畫面已備份，可以再次送出。';
     try {
       localStorage.setItem('unsentHandwriting', base64Image);
-      alert("⚠️ 網路連線失敗！手寫畫面已自動備份在本地。\n請等待網路恢復後再次點擊「送出」。");
-    } catch (e) {
-      alert("⚠️ 傳送失敗，且本地儲存空間不足，請確認網路連線！");
+    } catch {
+      backupMessage = '手寫畫面仍在畫布上，請保留此頁以便再次送出。';
     }
+    alert(`⚠️ 手寫登錄未完成。${err.message}\n${backupMessage}`);
   }
 }
 
@@ -3387,16 +3398,9 @@ async function openReminders() {
       try {
         const compressedBase64 = await compressImage(file, 1200, 0.8);
 
-        const res = await callGAS('processHandwritingImage', {
-          base64Image: compressedBase64,
-          todayStr: todayStr
-        });
-
+        const message = await registerHandwriting(compressedBase64);
         hideLoading();
-        let msg = "📷 照片辨識與登錄完成！\n";
-        if (res.regularAdded !== undefined) msg += `一般提醒新增：${res.regularAdded} 筆\n`;
-        if (res.missingAdded !== undefined) msg += `缺交名單新增：${res.missingAdded} 筆`;
-        alert(msg);
+        alert(`📷 ${message}`);
 
       } catch (err) {
         onError(err);

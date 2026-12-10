@@ -49,8 +49,10 @@ flowchart LR
 ### 第一步：複製試算表範本並完成部屬
 1. 開啟 [試算表範本連結](https://docs.google.com/spreadsheets/d/1HJXwmHmgxBNAXl8P7lDDu2wvO80jyYHSp_On7ddHyaU/copy)（或匯入專案中的 `班級事務系統_Google試算表範例.xlsx`），點擊「建立複本」。
 2. 在試算表上方選單點選 **「擴充功能」➔「Apps Script」**。
-3. 確認程式碼為最新 [`Code.gs`](file:///c:/Users/huahu/OneDrive/Desktop/大屏班務系統/Code.gs)，點擊右上角 **「部署」➔「新增部署作業」**。
-4. 類型選 **「網頁應用程式」**，執行身分選 **「我」**，存取權限選 **「所有人 (Anyone)」**，按下部署並複製結尾為 `/exec` 的專屬網址。
+3. 貼上最新的 [`Code.gs`](Code.gs)。在 Apps Script 的「專案設定」→「指令碼屬性」新增 `SPREADSHEET_ID`，填入班級試算表網址中 `/d/` 與下一個 `/` 之間的 ID。手寫辨識使用試算表 `Settings` 分頁中的 `GEMINI_API_KEY`，也可設定在 Apps Script 的指令碼屬性。
+4. 點擊 **「部署」→「新增部署作業」**，類型選 **「網頁應用程式」**，執行身分選 **「我」**，存取權限選 **「所有人 (Anyone)」**，按下部署並複製結尾為 `/exec` 的專屬網址。
+
+已綁定六碼的班級更新時，在原 Apps Script 專案更新 `Code.gs` 並確認 `SPREADSHEET_ID` 後，選擇「部署」→「管理部署」→ 編輯現有網頁應用程式 →「新版本」→「部署」。原 `/exec` 網址與六碼班級代碼可繼續使用。
 
 ### 第二步：在個人手機或電腦註冊領取「6 碼代碼」
 1. 開啟 [系統首頁](https://screenclass.vercel.app/?role=screen) 或手機端。

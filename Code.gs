@@ -12,6 +12,13 @@
 // 預備預設 Gemini API Key (可於 GAS「專案設定 ⚙️ ➔ 指令碼屬性」填入 GEMINI_API_KEY，或於試算表 Settings 分頁填入，以策安全不外洩)
 const DEFAULT_FALLBACK_API_KEY = "";
 
+function getClassSpreadsheet() {
+  const spreadsheetId = (PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID") || "").trim();
+  const ss = spreadsheetId ? SpreadsheetApp.openById(spreadsheetId) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error("請在 Apps Script 指令碼屬性設定班級試算表的 SPREADSHEET_ID。");
+  return ss;
+}
+
 /**
  * 取得 Gemini API Key：
  * 1. 優先讀取 Google 試算表中的「Settings」或「設定」分頁 (欄A為 GEMINI_API_KEY, 欄B為金鑰)
@@ -20,7 +27,7 @@ const DEFAULT_FALLBACK_API_KEY = "";
  */
 function getGeminiApiKey() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getClassSpreadsheet();
     if (ss) {
       const settingsSheet = ss.getSheetByName("Settings") || ss.getSheetByName("設定");
       if (settingsSheet && settingsSheet.getLastRow() >= 2) {
@@ -45,16 +52,6 @@ function getGeminiApiKey() {
   }
   return DEFAULT_FALLBACK_API_KEY;
 }
-
-const GEMINI_API_KEY = getGeminiApiKey();
-const SPREADSHEET_ID = SpreadsheetApp.getActiveSpreadsheet().getId();
-
-// 計算當日與隔日字串 (以 GMT+8 台灣時間為準)
-const now = new Date();
-const todayDate = Utilities.formatDate(now, "GMT+8", "yyyy-MM-dd");
-
-const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-const tomorrowDate = Utilities.formatDate(tomorrow, "GMT+8", "yyyy-MM-dd");
 
 function doGet(e) {
   // 1. 處理前端 API 請求 (例如 ?action=getClassTitle)
@@ -169,7 +166,7 @@ function doPost(e) {
 
     if (action === 'getClassTitle' || action === 'getTeacherPin') {
       // 取得 "Students" 分頁的 A1 (班級名稱) 與 C1 (教師管理 PIN 碼)
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getClassSpreadsheet();
       var sheet = ss.getSheetByName("Students");
       var title = "智慧教室";
       var pin = "8888";
@@ -269,7 +266,7 @@ function getLatestFlashModelName(customKey) {
 
 // 🔄 自動同步 Students 頁面的「未繳項目」統計 (第 D 欄)
 function updateStudentsSheetSummary() {
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const ss = getClassSpreadsheet();
   const studentSheet = ss.getSheetByName("Students");
   const missingSheet = ss.getSheetByName("Missing_Items");
   
@@ -313,7 +310,7 @@ function validateStudentLogin(data) {
   // 將輸入座號轉為整數數字 (避免 3 與 03 比對不符的問題)
   var inputSeatNum = parseInt(inputSeatStr, 10);
 
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = getClassSpreadsheet();
   var sheet = ss.getSheetByName("Students") || ss.getSheetByName("學生資料");
 
   if (!sheet) {
@@ -350,26 +347,31 @@ function validateStudentLogin(data) {
   return { success: false, message: "查無此座號！", error: "查無此座號！" };
 }
 // 2. 大屏手寫辨識 (僅保留一般提醒與缺交登記)
-function processHandwritingImage(base64Image, todayDate) {
-  const pureBase64 = base64Image.replace(/^data:image\/(png|jpeg);base64,/, "");
+function processHandwritingImage(base64Image, todayDateStr) {
+  const image = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(base64Image || "");
+  const date = normalizeDateStr(todayDateStr) || normalizeDateStr(new Date());
+  const nextDay = new Date(date + "T12:00:00+08:00");
+  if (isNaN(nextDay.getTime())) return { success: false, error: "手寫登記事項的日期無效。" };
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const defaultExecutionDate = normalizeDateStr(nextDay);
   
   const prompt = `
-  今天日期是 ${todayDate}，預設隔日日期為 ${tomorrowDate}。
+  今天日期是 ${date}，預設隔日日期為 ${defaultExecutionDate}。
   請辨識圖片中的手寫文字內容，並分為兩類輸出 JSON：
 
   1. "regularItems": 一般課業提醒或考試項目。
      - "type": "考試"、"作業" 或 "提醒事項"。
      - "range": 內容描述。
      - "executionDate": 執行日期（格式 YYYY-MM-DD）。
-       【關鍵日期規則】：若手寫內容中未明確提及具體日期，預設執行日期統一填入隔日 ${tomorrowDate}。
+       【關鍵日期規則】：若手寫內容中未明確提及具體日期，預設執行日期統一填入隔日 ${defaultExecutionDate}。
 
   2. "missingItems": 若文字含關鍵字 "缺" 或 "未" (例如 "理講缺1,5,10" 或 "數習未交 3,7")，代表缺交登記。
      - "targetItem": 作業名稱 (例如 "理講")。
      - "studentNos": 座號數字陣列 (例如 ["1", "5", "10"])。
 
-  僅回傳純 JSON 物件：
+  只登記圖片中可辨識的文字。某類沒有項目時，該欄回傳空陣列。僅回傳純 JSON 物件：
   {
-    "regularItems": [{"type":"作業","range":"國語第1課","executionDate":"${tomorrowDate}"}],
+    "regularItems": [{"type":"作業","range":"國語第1課","executionDate":"${defaultExecutionDate}"}],
     "missingItems": [{"targetItem":"理講","studentNos":["1","5","10"]}]
   }
 `;
@@ -378,36 +380,73 @@ function processHandwritingImage(base64Image, todayDate) {
     "contents": [{
       "parts": [
         { "text": prompt },
-        { "inline_data": { "mime_type": "image/png", "data": pureBase64 } }
+        { "inline_data": { "mime_type": image ? image[1] : "image/png", "data": image ? image[2] : base64Image } }
       ]
     }]
   };
 
-  const apiKey = getGeminiApiKey();
-  const modelName = getLatestFlashModelName(apiKey);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-
   try {
-    const response = UrlFetchApp.fetch(url, { "method": "post", "contentType": "application/json", "payload": JSON.stringify(payload), "muteHttpExceptions": true });
-    let rawText = JSON.parse(response.getContentText()).candidates[0].content.parts[0].text.trim().replace(/```json/g, "").replace(/```/g, "").trim();
+    const ss = getClassSpreadsheet();
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) throw new Error("正式班級尚未設定 Gemini API 金鑰（GEMINI_API_KEY）。");
+    const modelName = getLatestFlashModelName(apiKey);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+    const response = UrlFetchApp.fetch(url, {
+      method: "post",
+      contentType: "application/json",
+      headers: { "x-goog-api-key": apiKey },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    const result = JSON.parse(response.getContentText());
+    if (result.error) throw new Error(`Gemini 無法完成手寫辨識（錯誤代碼 ${result.error.code}）。`);
+    const parts = result.candidates?.[0]?.content?.parts || [];
+    const rawText = parts.filter(part => !part.thought && part.text).map(part => part.text).join("")
+      .replace(/```(?:json)?/gi, "").trim();
+    if (!rawText) throw new Error("Gemini 無法辨識圖片中的手寫內容。");
     const parsedData = JSON.parse(rawText);
-
-    let regAdded = 0, misAdded = 0;
-
-    if (parsedData.regularItems && parsedData.regularItems.length > 0) {
-      regAdded = saveRegularRecords(parsedData.regularItems);
+    if (!Array.isArray(parsedData?.regularItems) || !Array.isArray(parsedData.missingItems)) {
+      throw new Error("手寫辨識回傳的格式有誤，請重新送出。");
     }
 
-    if (parsedData.missingItems && parsedData.missingItems.length > 0) {
-      parsedData.missingItems.forEach(mi => {
-        if (mi.targetItem && mi.studentNos) {
-          const res = saveNewMissingRecords(mi.targetItem, mi.studentNos, todayDate);
-          misAdded += res.count;
-        }
+    const regularItems = parsedData.regularItems.map(item => {
+      const executionDate = normalizeDateStr(item?.executionDate);
+      return {
+        type: String(item?.type || "").trim() || "提醒事項",
+        range: String(item?.range || "").trim(),
+        executionDate: /^\d{4}-\d{2}-\d{2}$/.test(executionDate) ? executionDate : defaultExecutionDate
+      };
+    }).filter(item => item.range);
+    const missingItems = parsedData.missingItems.map(item => ({
+      targetItem: String(item?.targetItem || "").trim(),
+      studentNos: Array.isArray(item?.studentNos) ? item.studentNos.filter(no => /^\d+$/.test(String(no).trim()) && Number(no) > 0) : []
+    })).filter(item => item.targetItem && item.studentNos.length);
+    if (!regularItems.length && !missingItems.length) {
+      throw new Error("沒有辨識到可登記的提醒事項或缺交事項。");
+    }
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      if (missingItems.length && !ss.getSheetByName("Missing_Items")) {
+        throw new Error("找不到『Missing_Items』工作表，請檢查試算表分頁名稱。");
+      }
+      const regularAdded = regularItems.length ? saveRegularRecords(regularItems) : 0;
+      let missingAdded = 0;
+
+      missingItems.forEach(item => {
+        const result = saveNewMissingRecords(item.targetItem, item.studentNos, date, "手寫辨識");
+        if (!result.success) throw new Error(result.error);
+        missingAdded += result.count;
       });
+      return { success: true, regularAdded, missingAdded };
+    } finally {
+      try {
+        SpreadsheetApp.flush();
+      } finally {
+        lock.releaseLock();
+      }
     }
-
-    return { success: true, regularAdded: regAdded, missingAdded: misAdded };
   } catch (error) {
     return { success: false, error: error.toString() };
   }
@@ -415,10 +454,10 @@ function processHandwritingImage(base64Image, todayDate) {
 
 // 內部：寫入一般紀錄
 function saveRegularRecords(items) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getClassSpreadsheet();
   const sheet = ss.getSheetByName("All_Records");
   
-  if (!sheet) return 0;
+  if (!sheet) throw new Error("找不到『All_Records』工作表，請檢查試算表分頁名稱。");
 
   const existingData = sheet.getDataRange().getValues();
   let addedCount = 0;
@@ -429,25 +468,22 @@ function saveRegularRecords(items) {
     const isDuplicate = existingData.some(row => {
       const rowType = String(row[2]).trim();
       const rowRange = String(row[3]).trim();
-      let exDate = row[4];
-      if (exDate instanceof Date) {
-        exDate = Utilities.formatDate(exDate, "GMT+8", "yyyy-MM-dd");
-      } else {
-        exDate = String(exDate).trim();
-      }
-      return rowType === item.type && rowRange === item.range.trim() && exDate === item.executionDate;
+      return rowType === item.type && rowRange === item.range.trim() &&
+        normalizeDateStr(row[4]) === normalizeDateStr(item.executionDate);
     });
 
     if (!isDuplicate) {
       const newId = "REC-" + Utilities.formatDate(now, "GMT+8", "yyyyMMddHHmmss") + "-" + Math.floor(Math.random() * 1000);
-      sheet.appendRow([
+      const row = [
         newId, 
         Utilities.formatDate(now, "GMT+8", "yyyy-MM-dd HH:mm:ss"), 
         item.type, 
         item.range, 
         item.executionDate, 
         "語音/手寫"
-      ]);
+      ];
+      sheet.appendRow(row);
+      existingData.push(row);
       addedCount++;
     }
   });
@@ -543,7 +579,7 @@ function getThisWeekReminders(payload) {
     saturdayStr = normalizeDateStr(saturday);
   }
 
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("All_Records");
+  const sheet = getClassSpreadsheet().getSheetByName("All_Records");
   if (!sheet) return [];
   
   const data = sheet.getDataRange().getValues();
@@ -582,7 +618,7 @@ function getTomorrowReminders(payload) {
 
 // 📌 修改：取得「執行日期」在 3 天內的作業與提醒項目
 function getRecentAssignments(payload) {
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("All_Records");
+  const sheet = getClassSpreadsheet().getSheetByName("All_Records");
   if (!sheet) return [];
   const data = sheet.getDataRange().getValues();
   const results = [];
@@ -617,7 +653,7 @@ function getRecentAssignments(payload) {
 
 // 6. 取得未完成缺交項目 (看板用)
 function getUnsettledMissingItems() {
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("Missing_Items");
+  const sheet = getClassSpreadsheet().getSheetByName("Missing_Items");
   if (!sheet) return {};
   const data = sheet.getDataRange().getValues();
   const grouped = {};
@@ -732,7 +768,7 @@ function processMissingAudio(base64Audio, mimeType, defaultItem, todayDate) {
 }
 // 8. 看板點擊座號快速銷案
 function markSingleStudentCompleted(studentNo, item) {
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("Missing_Items");
+  const sheet = getClassSpreadsheet().getSheetByName("Missing_Items");
   const data = sheet.getDataRange().getValues();
   const nowStr = Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd HH:mm:ss");
   const targetNoStr = String(studentNo).padStart(2, '0');
@@ -752,7 +788,7 @@ function markSingleStudentCompleted(studentNo, item) {
 
 // 9. 家長端查詢個人缺交 (修正版)
 function getStudentMissingItems(studentNo) {
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("Missing_Items");
+  const sheet = getClassSpreadsheet().getSheetByName("Missing_Items");
   if (!sheet) return [];
   
   const data = sheet.getDataRange().getValues();
@@ -798,7 +834,7 @@ function getStudentMissingItems(studentNo) {
  */
 function saveNewMissingRecords(targetItem, studentNos, todayDate, source) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getClassSpreadsheet();
     const sheet = ss.getSheetByName("Missing_Items");
     
     if (!sheet) {
@@ -830,7 +866,7 @@ function saveNewMissingRecords(targetItem, studentNos, todayDate, source) {
         if (!isDuplicate) {
           const serialNo = "M" + Utilities.formatDate(now, "GMT+8", "yyyyMMddHHmmss") + (index + 1);
 
-          sheet.appendRow([
+          const row = [
             serialNo,            // 1. 流水號
             todayDate,           // 2. 登記日期
             cleanNo,             // 3. 座號 (補齊為 03 格式)
@@ -838,7 +874,9 @@ function saveNewMissingRecords(targetItem, studentNos, todayDate, source) {
             "未繳",              // 5. 狀態
             "",                  // 6. 銷案/補交時間
             source || "教師端"   // 7. 來源
-          ]);
+          ];
+          sheet.appendRow(row);
+          existingData.push(row);
           count++;
         }
       }
@@ -881,7 +919,7 @@ function getNextWeekReminders(payload) {
     endDateStr = normalizeDateStr(nextSat);
   }
 
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("All_Records");
+  const sheet = getClassSpreadsheet().getSheetByName("All_Records");
   if (!sheet) return [];
   
   const data = sheet.getDataRange().getValues();
@@ -924,7 +962,7 @@ function getTodayTasks(payload) {
   }
   targetDateStr = normalizeDateStr(targetDateStr);
 
-  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName("All_Records");
+  const sheet = getClassSpreadsheet().getSheetByName("All_Records");
   if (!sheet) return [];
   const data = sheet.getDataRange().getValues();
   const tasks = [];
@@ -962,7 +1000,7 @@ function normalizePassword(rawPwd) {
  * 1. 從「Student」試算表分頁讀取學生名單 (欄位 A: 座號, 欄位 B: 姓名)
  */
 function getStudentListFromSheet() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getClassSpreadsheet();
   let sheet = ss.getSheetByName('Student') || ss.getSheetByName('學生名單');
   
   // 若沒有 Student 分頁則自動新建並注入預設資料
@@ -1049,7 +1087,7 @@ function saveSeatingConfig(configObj) {
  */
 function exportSeatingToSheet(seatingData) {
   const { cols, rows, emptySeats, studentSeats, podiumPosition } = seatingData;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getClassSpreadsheet();
   
   let sheet = ss.getSheetByName('座位表');
   if (sheet) {
@@ -1136,7 +1174,7 @@ function exportSeatingToSheet(seatingData) {
  */
 function getClassTitle() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getClassSpreadsheet();
     const sheet = ss.getSheetByName("Students"); // 請確認試算表分頁名稱完全一致 (區分大小寫)
     
     if (!sheet) {
@@ -1155,7 +1193,7 @@ function getClassTitle() {
 // 🟢 讀取教師大屏管理 PIN 碼 (優先讀取 Settings 分頁，次之相容 Students C1，預設: 8888)
 function getTeacherPin() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getClassSpreadsheet();
     if (!ss) return "8888";
     
     // 1. 優先從 Settings 分頁讀取
@@ -1186,7 +1224,7 @@ function getTeacherPin() {
 }
 // 1. 讀取 Students 分頁名單
 function getStudentData() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getClassSpreadsheet();
   let sheet = ss.getSheetByName('Students');
   
   if (!sheet) {
@@ -1236,7 +1274,7 @@ function loadSeatingState() {
 
 // 4. 匯出座位表為新試算表分頁
 function exportSeatingToSheet(exportData) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getClassSpreadsheet();
   const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd_HHmm");
   const sheetName = `座位表_${timestamp}`;
   
@@ -1324,7 +1362,7 @@ function searchLatestGeminiVisionModel(apiKey) {
  */
 function getStudentPhotos() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getClassSpreadsheet();
     const photoMap = getStudentPhotoMap(ss);
     return { success: true, photos: photoMap };
   } catch (err) {
@@ -1337,7 +1375,7 @@ function getStudentPhotos() {
  */
 function getStudentPhotoMap(ss) {
   const photoMap = {};
-  if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) ss = getClassSpreadsheet();
   
   // 1. 先讀取 Seating_Photos
   const pSheet = ss.getSheetByName("Seating_Photos");
@@ -1460,7 +1498,7 @@ function uploadAndRecognizeStudentPhoto(data) {
     }
 
     // 2. 將照片存入 Google Drive
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getClassSpreadsheet();
     let folder;
     const folderName = "大屏班務_座位表照片";
     const folders = DriveApp.getFoldersByName(folderName);
