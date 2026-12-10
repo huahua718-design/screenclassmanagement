@@ -78,6 +78,13 @@ function requestFallbackHandwriting(image, date) {
   if (status === 401) throw new Error("手寫辨識備援的班級憑證未授權，請聯絡系統管理者。");
   if (status === 413) throw new Error("手寫圖片超過備援大小限制，請縮小圖片再送出。");
   if (status === 429) throw new Error("手寫辨識備援已達用量上限，請稍後再試。");
+  if (status === 502) {
+    let body;
+    try { body = JSON.parse(response.getContentText()); } catch (error) { body = {}; }
+    const info = [Number.isInteger(body?.googleStatus) ? body.googleStatus : null,
+      /^[A-Z_]{1,80}$/.test(body?.googleReason || "") ? body.googleReason : null].filter(Boolean).join(" ");
+    if (info) throw new Error("手寫辨識備援的 Gemini 服務回覆錯誤（" + info + "）。");
+  }
   if (status !== 200) throw new Error("手寫辨識備援暫時無法使用，請稍後再試。");
   return JSON.parse(response.getContentText()).text;
 }

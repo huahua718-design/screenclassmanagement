@@ -172,11 +172,12 @@ missingItems 是以「缺」或「未交」標註的缺交，例如「書缺3,7�
         const result = await response.json().catch(() => null);
         const upstream = result?.error;
         const reason = upstream?.details?.find(detail => detail?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo')?.reason;
+        const googleReason = typeof reason === 'string' && /^[A-Z_]{1,80}$/.test(reason) ? reason : undefined;
         console.warn('Gemini handwriting request rejected', {
           httpStatus: response.status,
-          googleReason: typeof reason === 'string' && /^[A-Z_]{1,80}$/.test(reason) ? reason : undefined
+          googleReason
         });
-        return reply(502, { error: 'recognition_unavailable' });
+        return reply(502, { error: 'recognition_unavailable', googleStatus: response.status, googleReason });
       }
       const result = await response.json();
       const candidate = result.candidates?.[0];
