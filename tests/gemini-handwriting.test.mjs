@@ -26,7 +26,8 @@ test('Vercel validates credentials, image and durable quota before calling Gemin
   };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push(url);
-    if (url === env.UPSTASH_REDIS_REST_URL) {
+    if (url === (env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL)) {
+      assert.equal(options.headers.Authorization, `Bearer ${env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN}`);
       const [command, , keyCount, ...args] = JSON.parse(options.body);
       assert.equal(command, 'EVAL');
       assert.equal(keyCount, 4);
@@ -66,6 +67,12 @@ test('Vercel validates credentials, image and durable quota before calling Gemin
   const accepted = await send();
   assert.equal(accepted.status, 200);
   assert.deepEqual(JSON.parse((await accepted.json()).text), items);
+
+  env.KV_REST_API_URL = env.UPSTASH_REDIS_REST_URL;
+  env.KV_REST_API_TOKEN = env.UPSTASH_REDIS_REST_TOKEN;
+  delete env.UPSTASH_REDIS_REST_URL;
+  delete env.UPSTASH_REDIS_REST_TOKEN;
+  assert.equal((await send()).status, 200);
 });
 
 test('Apps Script uses its own key first and gates backup before writing the same sheets', () => {

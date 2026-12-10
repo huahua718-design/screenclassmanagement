@@ -110,8 +110,11 @@ export default {
     const [, clientId, secret] = credential;
     const {
       GEMINI_FALLBACK_CLIENTS, GEMINI_FALLBACK_API_KEY,
-      UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN
+      UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, KV_REST_API_URL, KV_REST_API_TOKEN
     } = process.env;
+    const [redisUrl, redisToken] = UPSTASH_REDIS_REST_URL && UPSTASH_REDIS_REST_TOKEN
+      ? [UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN]
+      : [KV_REST_API_URL, KV_REST_API_TOKEN];
 
     let clients;
     try {
@@ -124,7 +127,7 @@ export default {
         !timingSafeEqual(createHash('sha256').update(secret).digest(), Buffer.from(hash, 'hex'))) {
       return reply(401, { error: 'unauthorized' });
     }
-    if (!GEMINI_FALLBACK_API_KEY || !UPSTASH_REDIS_REST_URL || !UPSTASH_REDIS_REST_TOKEN) {
+    if (!GEMINI_FALLBACK_API_KEY || !redisUrl || !redisToken) {
       return reply(503, { error: 'backup_unavailable' });
     }
 
@@ -141,7 +144,7 @@ export default {
     if (image.tooLarge) return reply(413, { error: 'image_too_large' });
 
     try {
-      const wait = await retryAfter(clientId, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN);
+      const wait = await retryAfter(clientId, redisUrl, redisToken);
       if (wait) return reply(429, { error: 'quota_exceeded' }, { 'Retry-After': String(wait) });
     } catch {
       return reply(503, { error: 'quota_unavailable' });
