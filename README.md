@@ -54,6 +54,16 @@ flowchart LR
 
 已綁定六碼的班級更新時，在原 Apps Script 專案更新 `Code.gs` 並確認 `SPREADSHEET_ID` 後，選擇「部署」→「管理部署」→ 編輯現有網頁應用程式 →「新版本」→「部署」。原 `/exec` 網址與六碼班級代碼可繼續使用。
 
+#### 選用設定：手寫辨識備援
+
+手寫辨識優先使用班級 `Settings` 或指令碼屬性的 `GEMINI_API_KEY`。兩處都沒有設定時，已開通備援的班級可使用共用額度。大屏會要求輸入另外發給該班的備援通行碼，並在這次開啟的頁面中記住它。
+
+1. 在 `screenclass.vercel.app` 所屬的 Vercel 專案，為 Production 設定 `GEMINI_FALLBACK_API_KEY`、`UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` 和 `GEMINI_FALLBACK_CLIENTS`，再部署。兩個金鑰設定為 Secret。Redis 使用可寫入的 REST 憑證，供各個函式執行個體共用計數。
+2. 為每班選一個以小寫英數起頭、只含小寫英數與連字號、最多 48 字元的識別字，產生一個 32 位元組的隨機值並以小寫十六進位表示。`GEMINI_FALLBACK_CLIENTS` 是 JSON 物件，鍵是班級識別字，值是對該十六進位**字串**做 SHA-256 得到的小寫十六進位摘要。新增班級時保留既有項目。班級 Apps Script 的 `GEMINI_FALLBACK_TOKEN` 依 `<識別字>.<隨機值>` 格式設定。
+3. 為該班另產生至少 16 字元的隨機通行碼，把它的 SHA-256 小寫十六進位摘要設定為班級 Apps Script 的 `GEMINI_FALLBACK_ACCESS_SHA256`。將通行碼交給需要使用備援的老師。通行碼與 `GEMINI_FALLBACK_TOKEN` 使用不同的隨機值。若班級仍使用舊版 `Code.gs`，請先更新原部署。
+
+備援每班每分鐘 5 次、每日 30 次，全站每分鐘 20 次、每日 100 次，依 UTC 時間區間計算。每次圖片辨識上限 2 MiB。Redis 無法驗證額度時，備援會暫停；班級自己的金鑰仍可照常使用。
+
 ### 第二步：在個人手機或電腦註冊領取「6 碼代碼」
 1. 開啟 [系統首頁](https://screenclass.vercel.app/?role=screen) 或手機端。
 2. 點擊頂部功能列的 **「🔑 班級 6 碼代碼」** 按鈕，切換至 **「🚀 2. 註冊新班級」**。

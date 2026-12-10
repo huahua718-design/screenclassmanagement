@@ -23,9 +23,9 @@ function getClassSpreadsheet() {
  * 取得 Gemini API Key：
  * 1. 優先讀取 Google 試算表中的「Settings」或「設定」分頁 (欄A為 GEMINI_API_KEY, 欄B為金鑰)
  * 2. 其次讀取 GAS 的指令碼屬性 (Script Properties)
- * 3. 若皆未填寫，自動使用系統後端預設 Key
+ * 3. 手寫辨識可另外透過 Vercel 備援，備援金鑰由 Vercel 保管
  */
-function getGeminiApiKey() {
+function getGeminiApiKey(throwOnReadFailure) {
   try {
     const ss = getClassSpreadsheet();
     if (ss) {
@@ -48,9 +48,38 @@ function getGeminiApiKey() {
       return propKey.trim();
     }
   } catch (err) {
+    if (throwOnReadFailure) throw new Error("無法讀取班級 Gemini 金鑰設定，請稍後再試。");
     Logger.log("讀取 Gemini API Key 失敗: " + err);
   }
   return DEFAULT_FALLBACK_API_KEY;
+}
+
+function requestFallbackHandwriting(image, date) {
+  const token = PropertiesService.getScriptProperties().getProperty("GEMINI_FALLBACK_TOKEN");
+  if (!token || !token.trim()) {
+    throw new Error("正式班級尚未設定 Gemini API 金鑰，也未啟用手寫辨識備援。");
+  }
+
+  let response;
+  try {
+    response = UrlFetchApp.fetch("https://screenclass.vercel.app/api/gemini-handwriting", {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + token.trim() },
+      payload: JSON.stringify({ date, mimeType: image.mime_type, imageBase64: image.data }),
+      followRedirects: false,
+      muteHttpExceptions: true
+    });
+  } catch (error) {
+    throw new Error("無法連線至手寫辨識備援，請稍後再試。");
+  }
+
+  const status = response.getResponseCode();
+  if (status === 401) throw new Error("手寫辨識備援的班級憑證未授權，請聯絡系統管理者。");
+  if (status === 413) throw new Error("手寫圖片超過備援大小限制，請縮小圖片再送出。");
+  if (status === 429) throw new Error("手寫辨識備援已達用量上限，請稍後再試。");
+  if (status !== 200) throw new Error("手寫辨識備援暫時無法使用，請稍後再試。");
+  return JSON.parse(response.getContentText()).text;
 }
 
 function doGet(e) {
@@ -206,7 +235,7 @@ function doPost(e) {
     } else if (action === 'submitMissingText') {
       result = saveNewMissingRecords(data.targetItem, data.studentNos, data.todayStr, "打字輸入");
     } else if (action === 'processHandwritingImage') {
-      result = processHandwritingImage(data.base64Image, data.todayStr);
+      result = processHandwritingImage(data.base64Image, data.todayStr, data.fallbackAccessCode);
     } else if (action === 'getNextWeekReminders') {
       result = getNextWeekReminders(data);
     } else if (action === 'uploadStudentPhoto') {
@@ -347,13 +376,14 @@ function validateStudentLogin(data) {
   return { success: false, message: "查無此座號！", error: "查無此座號！" };
 }
 // 2. 大屏手寫辨識 (僅保留一般提醒與缺交登記)
-function processHandwritingImage(base64Image, todayDateStr) {
+function processHandwritingImage(base64Image, todayDateStr, fallbackAccessCode) {
   const image = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(base64Image || "");
   const date = normalizeDateStr(todayDateStr) || normalizeDateStr(new Date());
   const nextDay = new Date(date + "T12:00:00+08:00");
   if (isNaN(nextDay.getTime())) return { success: false, error: "手寫登記事項的日期無效。" };
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const defaultExecutionDate = normalizeDateStr(nextDay);
+  const imagePart = { mime_type: image ? image[1] : "image/png", data: image ? image[2] : base64Image };
   
   const prompt = `
   今天日期是 ${date}，預設隔日日期為 ${defaultExecutionDate}。
@@ -380,29 +410,50 @@ function processHandwritingImage(base64Image, todayDateStr) {
     "contents": [{
       "parts": [
         { "text": prompt },
-        { "inline_data": { "mime_type": image ? image[1] : "image/png", "data": image ? image[2] : base64Image } }
+        { "inline_data": imagePart }
       ]
     }]
   };
 
   try {
     const ss = getClassSpreadsheet();
-    const apiKey = getGeminiApiKey();
-    if (!apiKey) throw new Error("正式班級尚未設定 Gemini API 金鑰（GEMINI_API_KEY）。");
-    const modelName = getLatestFlashModelName(apiKey);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
-    const response = UrlFetchApp.fetch(url, {
-      method: "post",
-      contentType: "application/json",
-      headers: { "x-goog-api-key": apiKey },
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true
-    });
-    const result = JSON.parse(response.getContentText());
-    if (result.error) throw new Error(`Gemini 無法完成手寫辨識（錯誤代碼 ${result.error.code}）。`);
-    const parts = result.candidates?.[0]?.content?.parts || [];
-    const rawText = parts.filter(part => !part.thought && part.text).map(part => part.text).join("")
-      .replace(/```(?:json)?/gi, "").trim();
+    const apiKey = getGeminiApiKey(true);
+    let recognitionText;
+    if (apiKey) {
+      const modelName = getLatestFlashModelName(apiKey);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+      const response = UrlFetchApp.fetch(url, {
+        method: "post",
+        contentType: "application/json",
+        headers: { "x-goog-api-key": apiKey },
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+      const result = JSON.parse(response.getContentText());
+      if (result.error) throw new Error(`Gemini 無法完成手寫辨識（錯誤代碼 ${result.error.code}）。`);
+      const parts = result.candidates?.[0]?.content?.parts || [];
+      recognitionText = parts.filter(part => !part.thought && part.text).map(part => part.text).join("");
+    } else {
+      const accessHash = PropertiesService.getScriptProperties().getProperty("GEMINI_FALLBACK_ACCESS_SHA256");
+      if (!accessHash || !/^[a-f0-9]{64}$/.test(accessHash)) {
+        throw new Error("正式班級尚未設定 Gemini API 金鑰，也未啟用手寫辨識備援。");
+      }
+      const code = typeof fallbackAccessCode === "string" ? fallbackAccessCode.trim() : "";
+      let difference = 0;
+      if (code.length < 16 || code.length > 128) {
+        difference = 1;
+      } else {
+        const hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, code, Utilities.Charset.UTF_8);
+        for (let i = 0; i < hash.length; i++) {
+          difference |= (hash[i] & 255) ^ parseInt(accessHash.slice(2 * i, 2 * i + 2), 16);
+        }
+      }
+      if (difference !== 0) {
+        return { success: false, errorCode: "FALLBACK_AUTH_REQUIRED", error: "請輸入班級的手寫辨識備援通行碼。" };
+      }
+      recognitionText = requestFallbackHandwriting(imagePart, date);
+    }
+    const rawText = String(recognitionText || "").replace(/```(?:json)?/gi, "").trim();
     if (!rawText) throw new Error("Gemini 無法辨識圖片中的手寫內容。");
     const parsedData = JSON.parse(rawText);
     if (!Array.isArray(parsedData?.regularItems) || !Array.isArray(parsedData.missingItems)) {
@@ -439,7 +490,7 @@ function processHandwritingImage(base64Image, todayDateStr) {
         if (!result.success) throw new Error(result.error);
         missingAdded += result.count;
       });
-      return { success: true, regularAdded, missingAdded };
+      return { success: true, regularAdded, missingAdded, recognitionSource: apiKey ? "class" : "vercel" };
     } finally {
       try {
         SpreadsheetApp.flush();

@@ -1681,7 +1681,7 @@
         <ol style="margin-left:20px; font-size:0.85rem; color:#334155; line-height:1.7;">
           <li>點擊下方按鈕，在您自己的 Google 帳號<strong>「建立試算表副本」</strong>。</li>
           <li>在試算表點選<strong>「擴充功能 ➔ Apps Script」</strong>，貼上 <a href="https://github.com/huahua718-design/screenclassmanagement/blob/main/Code.gs" target="_blank" rel="noopener noreferrer">GitHub 上最新版的 Code.gs</a>。</li>
-          <li>在 Apps Script 的<strong>「專案設定 ➔ 指令碼屬性」</strong>新增 <code>SPREADSHEET_ID</code>，填入副本網址中 <code>/d/</code> 後的試算表 ID。手寫辨識需要在試算表的 <strong>Settings</strong> 分頁填寫 <code>GEMINI_API_KEY</code>。</li>
+          <li>在 Apps Script 的<strong>「專案設定 ➔ 指令碼屬性」</strong>新增 <code>SPREADSHEET_ID</code>，填入副本網址中 <code>/d/</code> 後的試算表 ID。手寫辨識可在 <strong>Settings</strong> 分頁填寫 <code>GEMINI_API_KEY</code>。已開通備援的班級也可使用備援通行碼。</li>
           <li>點擊右上角<strong>「部署 ➔ 新增部署作業 (網頁應用程式，誰可以存取：任何人)」</strong>，取得專屬 <code>/exec</code> 網址。</li>
         </ol>
       </div>
@@ -2859,11 +2859,22 @@ function clearCanvas() {
   ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
 }
 
+let handwritingFallbackAccessCode = '';
+
 async function registerHandwriting(base64Image) {
-  const result = await callGAS('processHandwritingImage', {
+  const payload = {
     base64Image,
-    todayStr: formatDate(new Date())
-  });
+    todayStr: formatDate(new Date()),
+    fallbackAccessCode: handwritingFallbackAccessCode
+  };
+  let result = await callGAS('processHandwritingImage', payload);
+  if (result?.errorCode === 'FALLBACK_AUTH_REQUIRED') {
+    handwritingFallbackAccessCode = '';
+    const code = prompt('請輸入班級的手寫辨識備援通行碼')?.trim();
+    if (!code) throw new Error('尚未輸入手寫辨識備援通行碼。');
+    result = await callGAS('processHandwritingImage', { ...payload, fallbackAccessCode: code });
+    if (result?.errorCode !== 'FALLBACK_AUTH_REQUIRED') handwritingFallbackAccessCode = code;
+  }
   if (result?.success === false) {
     throw new Error(result.error || result.message || '後端未能儲存手寫內容。');
   }
