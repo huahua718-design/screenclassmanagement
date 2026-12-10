@@ -168,14 +168,29 @@ missingItems 是以「缺」或「未交」標註的缺交，例如「書缺3,7�
         redirect: 'error',
         signal: AbortSignal.timeout(24000)
       });
-      if (!response.ok) return reply(502, { error: 'recognition_unavailable' });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        const upstream = result?.error;
+        const reason = upstream?.details?.find(detail => detail?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo')?.reason;
+        console.warn('Gemini handwriting request rejected', {
+          httpStatus: response.status,
+          googleReason: typeof reason === 'string' && /^[A-Z_]{1,80}$/.test(reason) ? reason : undefined
+        });
+        return reply(502, { error: 'recognition_unavailable' });
+      }
       const result = await response.json();
       const candidate = result.candidates?.[0];
       const text = candidate?.content?.parts?.filter(part => !part.thought && part.text)
         .map(part => part.text).join('');
-      if (!text || candidate.finishReason === 'MAX_TOKENS') return reply(502, { error: 'recognition_unavailable' });
+      if (!text || candidate.finishReason === 'MAX_TOKENS') {
+        console.warn('Gemini handwriting response had no complete text', {
+          maxTokens: candidate?.finishReason === 'MAX_TOKENS'
+        });
+        return reply(502, { error: 'recognition_unavailable' });
+      }
       return reply(200, { text });
-    } catch {
+    } catch (error) {
+      console.warn('Gemini handwriting transport failed', { timeout: error?.name === 'TimeoutError' });
       return reply(502, { error: 'recognition_unavailable' });
     }
   }
