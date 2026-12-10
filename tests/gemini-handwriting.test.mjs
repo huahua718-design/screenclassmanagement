@@ -42,11 +42,15 @@ test('Vercel validates credentials, image and durable quota before calling Gemin
     const payload = JSON.parse(options.body);
     assert.equal(payload.generationConfig.maxOutputTokens, 2048);
     assert.match(payload.contents[0].parts[0].text, /2026-12-11/);
+    if (firstModelUnavailable && url.includes('gemini-3.1-flash-lite')) {
+      return Response.json({error: {code: 503}}, {status: 503});
+    }
     return Response.json(geminiResult);
   });
   t.mock.property(process, 'env', env);
   const requests = [];
   let quotaResult = 0;
+  let firstModelUnavailable = false;
   const send = (body = image, token = `test-class.${secret}`) => route.fetch(new Request('https://example.test/api', {
     method: 'POST', body: JSON.stringify(body), headers: {Authorization: `Bearer ${token}`}
   }));
@@ -73,6 +77,13 @@ test('Vercel validates credentials, image and durable quota before calling Gemin
   delete env.UPSTASH_REDIS_REST_URL;
   delete env.UPSTASH_REDIS_REST_TOKEN;
   assert.equal((await send()).status, 200);
+
+  firstModelUnavailable = true;
+  assert.equal((await send()).status, 200);
+  assert.equal(requests.at(-4), env.KV_REST_API_URL);
+  assert.match(requests.at(-3), /gemini-3\.1-flash-lite/);
+  assert.equal(requests.at(-2), env.KV_REST_API_URL);
+  assert.match(requests.at(-1), /gemini-3\.6-flash/);
 });
 
 test('Apps Script uses its own key first and gates backup before writing the same sheets', () => {
